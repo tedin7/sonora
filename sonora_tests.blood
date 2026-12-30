@@ -1,0 +1,138 @@
+namespace sonora
+
+test "state machine hibernates after 45s task wait and resumes with result" {
+    let m: SessionMachine = SessionMachine.new(45_000)
+
+    let a1 = m.on_wake()
+    assert a1 is .OpenLive { .. }
+    m.on_setup_complete()
+    assert m.state is .Listening { .. }
+
+    // Server sends a session resumption token.
+    m.on_resumption_handle("handle_abc_123")
+
+    // User asks the assistant to send a command to chat "ypsilon".
+    m.on_tool_call("call_1", "send_to_chat", "ypsilon")
+    m.on_model_speaking()
+    m.on_turn_complete()
+    assert m.state is .AwaitingTask { .. }
+
+    // 30s pass: Live WebSocket stays warm.
+    let a2 = m.on_tick(30_000)
+    assert a2 is .None
+    assert m.state is .AwaitingTask { .. }
+
+    // 20s more (total 50s > 45s): Live WS hibernates ($0), handle preserved.
+    let a3 = m.on_tick(20_000)
+    if a3 is .HibernateLive { chat_id, resumption_handle } {
+        assert chat_id == "ypsilon"
+        assert resumption_handle == "handle_abc_123"
+    } else {
+        assert false
+    }
+    assert m.state is .HibernatedWait { .. }
+
+    // 4 minutes later, chat "ypsilon" completes -> resumes session seamlessly!
+    let a4 = m.on_task_result("ypsilon", "Build verde e test 100% pass")
+    if a4 is .ResumeLiveWithResult { chat_id, resumption_handle, summary } {
+        assert chat_id == "ypsilon"
+        assert resumption_handle == "handle_abc_123"
+        assert summary.contains("Build verde")
+    } else {
+        assert false
+    }
+}
+
+test "state machine sleeps after 45s idle silence with no pending task" {
+    let m: SessionMachine = SessionMachine.new(45_000)
+    let _ = m.on_wake()
+    m.on_setup_complete()
+    assert m.on_tick(44_000) is .None
+    assert m.on_tick(1_000) is .CloseLiveAndConsolidate
+    assert m.state is .Consolidating
+    m.on_consolidated()
+    assert m.state is .Standby
+}
+
+test "budget meter enforces $75 warn and $95 hard stop" {
+    let b: BudgetMeter = BudgetMeter.default_ultra()
+    assert b.status() == .Ok
+
+    // ~2M audio input ($6) + ~6M audio output ($72) = $78 -> WarnReached
+    let s1 = b.record_live_tokens(2_000_000, 6_000_000, 0)
+    assert s1 == .WarnReached
+    assert b.spent_cents() == 7_800
+
+    // +2M audio output ($24) -> $102 -> HardLimitReached
+    let s2 = b.record_live_tokens(0, 2_000_000, 0)
+    assert s2 == .HardLimitReached
+}
+
+test "wire codec encodes setup with Orus, compression, resumption, and tools" {
+    let cfg: SetupConfig = SetupConfig {
+        model: .Gemini4Live,
+        voice: .Orus,
+        system_instruction: "Sei un assistente vocale diretto e conciso.",
+        resumption_handle: "h_99",
+        compression_trigger_tokens: 96_000,
+        compression_target_tokens: 48_000,
+        tools: [
+            ToolSpec {
+                name: "send_to_chat",
+                description: "Focus chat and send message",
+                params: [
+                    ToolParam { name: "chat_id", param_type: "STRING", description: "Target chat", required: true },
+                    ToolParam { name: "text", param_type: "STRING", description: "Message text", required: true },
+                ],
+            },
+        ],
+    }
+    let payload: str = encode_setup(cfg)
+    assert payload.contains("\"model\":\"models/gemini-4-live\"")
+    assert payload.contains("\"voiceName\":\"Orus\"")
+    assert payload.contains("\"triggerTokens\":96000")
+    assert payload.contains("\"handle\":\"h_99\"")
+    assert payload.contains("\"send_to_chat\"")
+
+    // Decode multi-event frame: audio + Italian Unicode transcript + turnComplete + usageMetadata
+    let combo: str = "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AAEC\"}}]},\"outputTranscription\":{\"text\":\"Perch\\u00e9 \\u00e8 pronto goAway\"},\"turnComplete\":true},\"usageMetadata\":{\"promptTokenCount\":1200,\"responseTokenCount\":450,\"cachedContentTokenCount\":800}}"
+    let evs = decode_server_events(combo)
+    assert evs.len() == 4
+    let saw_audio: bool = false
+    let saw_transcript: bool = false
+    let saw_turn: bool = false
+    let saw_usage: bool = false
+    for i in 0..evs.len() {
+        match evs[i] {
+            .AudioChunk { base64_pcm24k } => {
+                assert base64_pcm24k == "AAEC"
+                saw_audio = true
+            }
+            .OutputTranscript { text } => {
+                assert text == "Perché è pronto goAway"
+                saw_transcript = true
+            }
+            .TurnComplete => { saw_turn = true }
+            .UsageMetadata { prompt_tokens, response_tokens, cached_tokens } => {
+                assert prompt_tokens == 1200
+                assert response_tokens == 450
+                assert cached_tokens == 800
+                saw_usage = true
+            }
+            .GoAway { .. } => { assert false }
+            _ => {}
+        }
+    }
+    assert saw_audio && saw_transcript && saw_turn && saw_usage
+
+    // Decode parallel tool calls with isolated args_json
+    let tc_json: str = "{\"toolCall\":{\"functionCalls\":[{\"id\":\"c1\",\"name\":\"focus_chat\",\"args\":{\"chat\":\"ypsilon\"}},{\"id\":\"c2\",\"name\":\"send_to_chat\",\"args\":{\"chat\":\"ypsilon\",\"text\":\"ok\",\"confirmed\":true}}]}}"
+    let tc_evs = decode_server_events(tc_json)
+    assert tc_evs.len() == 2
+    if tc_evs[0] is .ToolCall { id, name, args_json } {
+        assert id == "c1" && name == "focus_chat"
+        assert extract_json_string(args_json, "chat") == "ypsilon"
+    } else {
+        assert false
+    }
+}

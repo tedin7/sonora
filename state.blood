@@ -1,0 +1,236 @@
+/// Explicit session state machine for Gemini Live voice assistants with
+/// zero-cost Hibernate/Resume for tasks taking longer than the idle timeout (>45s).
+namespace sonora
+
+@derive(Copy, std.Eq)
+pub enum LiveModel {
+    /// `models/gemini-4-live` via BidiGenerateContent WSS (token-based).
+    Gemini4Live,
+    /// `models/gemini-3.8-live` via BidiGenerateContent WSS (token-based).
+    Gemini38Live,
+    /// `models/gemini-live-1` via Live Interactions API (token-based, GA 70+ langs).
+    GeminiLive1,
+    /// `models/gemini-live-duplex-1` via Live Interactions API (full-duplex, per-second).
+    GeminiLiveDuplex1,
+}
+
+pub fn LiveModel.id(m: LiveModel) -> str {
+    match m {
+        .Gemini4Live => "models/gemini-4-live",
+        .Gemini38Live => "models/gemini-3.8-live",
+        .GeminiLive1 => "models/gemini-live-1",
+        .GeminiLiveDuplex1 => "models/gemini-live-duplex-1",
+    }
+}
+
+pub fn LiveModel.uses_bidi_endpoint(m: LiveModel) -> bool {
+    match m {
+        .Gemini4Live | .Gemini38Live => true,
+        .GeminiLive1 | .GeminiLiveDuplex1 => false,
+    }
+}
+
+@derive(Copy, std.Eq)
+pub enum Voice {
+    Orus,
+    Charon,
+    Fenrir,
+    Puck,
+    Kore,
+    Aoede,
+}
+
+pub fn Voice.name(v: Voice) -> str {
+    match v {
+        .Orus => "Orus",
+        .Charon => "Charon",
+        .Fenrir => "Fenrir",
+        .Puck => "Puck",
+        .Kore => "Kore",
+        .Aoede => "Aoede",
+    }
+}
+
+/// Explicit session phase — no coupled booleans.
+pub enum SessionState {
+    Standby,
+    Waking,
+    Listening { silence_ms: u64 },
+    Thinking,
+    ExecutingTool { call_id: str, tool_name: str },
+    Speaking,
+    /// Agent task started; Live WS stays warm up to `idle_sleep_ms` (45s).
+    AwaitingTask { chat_id: str, wait_ms: u64 },
+    /// Task took >45s: Live WS closed ($0 cost), `resumption_handle` saved until task completes.
+    HibernatedWait { chat_id: str, resumption_handle: str },
+    ProactiveAlert { chat_id: str },
+    Consolidating,
+}
+
+/// Effects returned by the state machine for the I/O host to execute.
+pub enum Action {
+    None,
+    OpenLive { resumption_handle: str },
+    CloseLiveAndConsolidate,
+    HibernateLive { chat_id: str, resumption_handle: str },
+    ResumeLiveWithResult { chat_id: str, resumption_handle: str, summary: str },
+    InjectClientText { text: str },
+}
+
+pub struct SessionMachine {
+    pub state: SessionState,
+    pub idle_sleep_ms: u64,
+    pub resumption_handle: str,
+    pub pending_chat_id: str,
+}
+
+pub fn SessionMachine.new(idle_sleep_ms: u64) -> SessionMachine {
+    SessionMachine {
+        state: .Standby,
+        idle_sleep_ms: if idle_sleep_ms == 0 { 45_000 } else { idle_sleep_ms },
+        resumption_handle: "",
+        pending_chat_id: "",
+    }
+}
+
+pub fn SessionMachine.on_wake(mut m: SessionMachine) -> Action {
+    match m.state {
+        .Standby | .Consolidating | .HibernatedWait { .. } => {
+            m.state = .Waking
+            Action.OpenLive { resumption_handle: m.resumption_handle.clone() }
+        }
+        _ => .None,
+    }
+}
+
+pub fn SessionMachine.on_setup_complete(mut m: SessionMachine) {
+    if m.state is .Waking {
+        m.state = SessionState.Listening { silence_ms: 0 }
+    }
+}
+
+pub fn SessionMachine.on_resumption_handle(mut m: SessionMachine, handle: str) {
+    if !handle.is_empty() {
+        m.resumption_handle = handle.clone()
+    }
+}
+
+pub fn SessionMachine.on_user_speech(mut m: SessionMachine) {
+    match m.state {
+        .Listening { .. } | .Speaking | .ProactiveAlert { .. } => {
+            m.state = SessionState.Listening { silence_ms: 0 }
+        }
+        _ => {}
+    }
+}
+
+pub fn SessionMachine.on_stop_command(mut m: SessionMachine) -> Action {
+    if m.state is .Standby {
+        return .None
+    }
+    m.pending_chat_id = ""
+    m.state = .Consolidating
+    .CloseLiveAndConsolidate
+}
+
+pub fn SessionMachine.on_tool_call(mut m: SessionMachine, call_id: str, tool_name: str, awaited_chat_id: str) {
+    if !awaited_chat_id.is_empty() {
+        m.pending_chat_id = awaited_chat_id.clone()
+    }
+    m.state = SessionState.ExecutingTool { call_id: call_id.clone(), tool_name: tool_name.clone() }
+}
+
+pub fn SessionMachine.on_model_speaking(mut m: SessionMachine) {
+    m.state = .Speaking
+}
+
+pub fn SessionMachine.on_turn_complete(mut m: SessionMachine) {
+    if !m.pending_chat_id.is_empty() {
+        m.state = SessionState.AwaitingTask {
+            chat_id: m.pending_chat_id.clone(),
+            wait_ms: 0,
+        }
+    } else {
+        m.state = SessionState.Listening { silence_ms: 0 }
+    }
+}
+
+/// Advances timers by `delta_ms`.
+/// - In `Listening`: sleeps and consolidates after `idle_sleep_ms` (45s).
+/// - In `AwaitingTask`: hibernates ONLY the audio WebSocket after `idle_sleep_ms` ($0 wait),
+///   keeping `HibernatedWait` armed so the answer is never lost even after 10+ minutes.
+pub fn SessionMachine.on_tick(mut m: SessionMachine, delta_ms: u64) -> Action {
+    match m.state {
+        .Listening { silence_ms } => {
+            let next: u64 = silence_ms + delta_ms
+            if next >= m.idle_sleep_ms {
+                m.state = .Consolidating
+                return .CloseLiveAndConsolidate
+            }
+            m.state = SessionState.Listening { silence_ms: next }
+            .None
+        }
+        .AwaitingTask { chat_id, wait_ms } => {
+            let next: u64 = wait_ms + delta_ms
+            if next >= m.idle_sleep_ms {
+                let cid: str = chat_id.clone()
+                let h: str = m.resumption_handle.clone()
+                m.state = SessionState.HibernatedWait {
+                    chat_id: cid.clone(),
+                    resumption_handle: h.clone(),
+                }
+                return Action.HibernateLive { chat_id: cid, resumption_handle: h }
+            }
+            m.state = SessionState.AwaitingTask { chat_id: chat_id.clone(), wait_ms: next }
+            .None
+        }
+        _ => .None,
+    }
+}
+
+/// Called when a monitored tmux chat completes with a result.
+pub fn SessionMachine.on_task_result(mut m: SessionMachine, chat_id: str, summary: str) -> Action {
+    match m.state {
+        .AwaitingTask { chat_id: awaited, .. } => {
+            if awaited == chat_id {
+                m.pending_chat_id = ""
+                m.state = .Thinking
+                return Action.InjectClientText {
+                    text: "Risultato dalla chat $chat_id: $summary",
+                }
+            }
+            .None
+        }
+        .HibernatedWait { chat_id: awaited, resumption_handle } => {
+            if awaited == chat_id {
+                m.pending_chat_id = ""
+                let h: str = resumption_handle.clone()
+                m.state = .Waking
+                return Action.ResumeLiveWithResult {
+                    chat_id: chat_id.clone(),
+                    resumption_handle: h,
+                    summary: summary.clone(),
+                }
+            }
+            .None
+        }
+        .Standby => {
+            m.state = SessionState.ProactiveAlert { chat_id: chat_id.clone() }
+            Action.ResumeLiveWithResult {
+                chat_id: chat_id.clone(),
+                resumption_handle: m.resumption_handle.clone(),
+                summary: summary.clone(),
+            }
+        }
+        .Listening { .. } | .Speaking => {
+            Action.InjectClientText {
+                text: "By the way, nuovo aggiornamento dalla chat $chat_id: $summary",
+            }
+        }
+        _ => .None,
+    }
+}
+
+pub fn SessionMachine.on_consolidated(mut m: SessionMachine) {
+    m.state = .Standby
+}

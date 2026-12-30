@@ -1,0 +1,78 @@
+/// Exact integer micro-USD budget tracker (1 USD = 1_000_000 micro-USD)
+/// with warning ($75/mo) and hard-stop ($95/mo) guardrails for Google AI Ultra credits.
+namespace sonora
+
+pub const MICRO_PER_USD: u64 = 1_000_000
+
+@derive(Copy, std.Eq)
+pub enum BudgetStatus {
+    Ok,
+    WarnReached,
+    HardLimitReached,
+}
+
+@derive(Copy)
+pub struct BudgetMeter {
+    pub spent_micro_usd: u64,
+    pub warn_micro_usd: u64,
+    pub hard_limit_micro_usd: u64,
+    pub input_audio_tokens: u64,
+    pub output_audio_tokens: u64,
+    pub cached_audio_tokens: u64,
+    pub duplex_seconds: u64,
+}
+
+/// Default monthly guardrail: warn at $75, hard-stop at $95 (protects $100/mo Ultra credits).
+pub fn BudgetMeter.default_ultra() -> BudgetMeter {
+    BudgetMeter {
+        spent_micro_usd: 0,
+        warn_micro_usd: 75 * MICRO_PER_USD,
+        hard_limit_micro_usd: 95 * MICRO_PER_USD,
+        input_audio_tokens: 0,
+        output_audio_tokens: 0,
+        cached_audio_tokens: 0,
+        duplex_seconds: 0,
+    }
+}
+
+pub fn BudgetMeter.status(b: BudgetMeter) -> BudgetStatus {
+    if b.spent_micro_usd >= b.hard_limit_micro_usd {
+        return .HardLimitReached
+    }
+    if b.spent_micro_usd >= b.warn_micro_usd {
+        return .WarnReached
+    }
+    .Ok
+}
+
+/// Records token-based Live API usage:
+/// - Input audio:  $3.00 / 1M tokens  (3 micro-USD / token)
+/// - Output audio: $12.00 / 1M tokens (12 micro-USD / token)
+/// - Cached audio: $0.15 / 1M tokens  (15 micro-USD / 100 tokens)
+pub fn BudgetMeter.record_live_tokens(
+    mut b: BudgetMeter,
+    input_audio: u64,
+    output_audio: u64,
+    cached_audio: u64,
+) -> BudgetStatus {
+    b.input_audio_tokens += input_audio
+    b.output_audio_tokens += output_audio
+    b.cached_audio_tokens += cached_audio
+    let cost_in: u64 = input_audio * 3
+    let cost_out: u64 = output_audio * 12
+    let cost_cached: u64 = (cached_audio * 15) / 100
+    b.spent_micro_usd += cost_in + cost_out + cost_cached
+    b.status()
+}
+
+/// Records Duplex per-second billing ($0.09/min audio = 1_500 micro-USD/sec, min 15s/session).
+pub fn BudgetMeter.record_duplex_session(mut b: BudgetMeter, seconds: u64) -> BudgetStatus {
+    let billed: u64 = if seconds < 15 { 15 } else { seconds }
+    b.duplex_seconds += billed
+    b.spent_micro_usd += billed * 1_500
+    b.status()
+}
+
+pub fn BudgetMeter.spent_cents(b: BudgetMeter) -> u64 {
+    b.spent_micro_usd / 10_000
+}
