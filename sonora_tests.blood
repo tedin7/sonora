@@ -94,22 +94,19 @@ test "wire codec encodes setup with Orus, compression, resumption, and tools" {
     assert payload.contains("\"handle\":\"h_99\"")
     assert payload.contains("\"send_to_chat\"")
 
-    // Decode multi-event frame: audio + Italian Unicode transcript + turnComplete + usageMetadata
-    let combo: str = "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AAEC\"}}]},\"outputTranscription\":{\"text\":\"Perch\\u00e9 \\u00e8 pronto goAway\"},\"turnComplete\":true},\"usageMetadata\":{\"promptTokenCount\":1200,\"responseTokenCount\":450,\"cachedContentTokenCount\":800}}"
+    // Decode multi-event frame: 2 audio parts + Italian Unicode + UTF-16 surrogate emoji + turnComplete + usageMetadata
+    let combo: str = "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AAEC\"}},{\"inlineData\":{\"data\":\"AwQF\"}}]},\"outputTranscription\":{\"text\":\"Perch\\u00e9 \\u00e8 pronto \\uD83D\\uDE80 goAway\"},\"turnComplete\":true},\"usageMetadata\":{\"promptTokenCount\":1200,\"responseTokenCount\":450,\"cachedContentTokenCount\":800}}"
     let evs = decode_server_events(combo)
-    assert evs.len() == 4
-    let saw_audio: bool = false
+    assert evs.len() == 5
+    let audio_count: u64 = 0
     let saw_transcript: bool = false
     let saw_turn: bool = false
     let saw_usage: bool = false
     for i in 0..evs.len() {
         match evs[i] {
-            .AudioChunk { base64_pcm24k } => {
-                assert base64_pcm24k == "AAEC"
-                saw_audio = true
-            }
+            .AudioChunk { .. } => { audio_count += 1 }
             .OutputTranscript { text } => {
-                assert text == "Perché è pronto goAway"
+                assert text == "Perché è pronto 🚀 goAway"
                 saw_transcript = true
             }
             .TurnComplete => { saw_turn = true }
@@ -123,7 +120,7 @@ test "wire codec encodes setup with Orus, compression, resumption, and tools" {
             _ => {}
         }
     }
-    assert saw_audio && saw_transcript && saw_turn && saw_usage
+    assert audio_count == 2 && saw_transcript && saw_turn && saw_usage
 
     // Decode parallel tool calls with isolated args_json
     let tc_json: str = "{\"toolCall\":{\"functionCalls\":[{\"id\":\"c1\",\"name\":\"focus_chat\",\"args\":{\"chat\":\"ypsilon\"}},{\"id\":\"c2\",\"name\":\"send_to_chat\",\"args\":{\"chat\":\"ypsilon\",\"text\":\"ok\",\"confirmed\":true}}]}}"

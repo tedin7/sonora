@@ -264,7 +264,17 @@ pub fn decode_server_events(json_text: str) -> Vec<ServerEvent> {
 
     if extract_object_slice(json_text, "serverContent") is .Some(sc) {
         if extract_object_slice(sc, "modelTurn") is .Some(mt) {
-            if extract_object_slice(mt, "inlineData") is .Some(inl) {
+            if extract_object_slice(mt, "parts") is .Some(parts_arr) {
+                let parts: Vec<str> = split_array_objects(parts_arr)
+                for p_idx in 0..parts.len() {
+                    if extract_object_slice(parts[p_idx], "inlineData") is .Some(inl) {
+                        let b64: str = extract_json_string(inl, "data")
+                        if !b64.is_empty() {
+                            events.push(ServerEvent.AudioChunk { base64_pcm24k: b64 })
+                        }
+                    }
+                }
+            } else if extract_object_slice(mt, "inlineData") is .Some(inl) {
                 let b64: str = extract_json_string(inl, "data")
                 if !b64.is_empty() {
                     events.push(ServerEvent.AudioChunk { base64_pcm24k: b64 })
@@ -485,6 +495,22 @@ pub fn extract_json_string(src: str, key: str) -> str {
                 let h3 = hex_val(src.byte(i + 5))
                 if h0 is .Some(a) && h1 is .Some(b1) && h2 is .Some(c) && h3 is .Some(d) {
                     let cp: u32 = (a << 12) | (b1 << 8) | (c << 4) | d
+                    // Handle UTF-16 surrogate pairs (\uD800..\uDBFF + \uDC00..\uDFFF) for emoji/astral chars.
+                    if cp >= 0xD800 && cp <= 0xDBFF && i + 11 < src.len() && src.byte(i + 6) == 92 && src.byte(i + 7) == 117 {
+                        let l0 = hex_val(src.byte(i + 8))
+                        let l1 = hex_val(src.byte(i + 9))
+                        let l2 = hex_val(src.byte(i + 10))
+                        let l3 = hex_val(src.byte(i + 11))
+                        if l0 is .Some(la) && l1 is .Some(lb) && l2 is .Some(lc) && l3 is .Some(ld) {
+                            let low: u32 = (la << 12) | (lb << 8) | (lc << 4) | ld
+                            if low >= 0xDC00 && low <= 0xDFFF {
+                                let full_cp: u32 = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
+                                push_utf8_codepoint(mut out, full_cp)
+                                i += 12
+                                continue
+                            }
+                        }
+                    }
                     push_utf8_codepoint(mut out, cp)
                     i += 6
                     continue
