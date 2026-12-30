@@ -63,7 +63,7 @@ pub enum SessionState {
     AwaitingTask { chat_id: str, wait_ms: u64 },
     /// Task took >45s: Live WS closed ($0 cost), `resumption_handle` saved until task completes.
     HibernatedWait { chat_id: str, resumption_handle: str },
-    ProactiveAlert { chat_id: str },
+    ProactiveAlert { chat_id: str, silence_ms: u64 },
     Consolidating,
 }
 
@@ -95,7 +95,7 @@ pub fn SessionMachine.new(idle_sleep_ms: u64) -> SessionMachine {
 
 pub fn SessionMachine.on_wake(mut m: SessionMachine) -> Action {
     match m.state {
-        .Standby | .Consolidating | .HibernatedWait { .. } => {
+        .Standby | .Consolidating | .HibernatedWait { .. } | .ProactiveAlert { .. } => {
             m.state = .Waking
             Action.OpenLive { resumption_handle: m.resumption_handle.clone() }
         }
@@ -184,6 +184,15 @@ pub fn SessionMachine.on_tick(mut m: SessionMachine, delta_ms: u64) -> Action {
             m.state = SessionState.AwaitingTask { chat_id: chat_id.clone(), wait_ms: next }
             .None
         }
+        .ProactiveAlert { chat_id, silence_ms } => {
+            let next: u64 = silence_ms + delta_ms
+            if next >= 15_000u64 {
+                m.state = .Consolidating
+                return .CloseLiveAndConsolidate
+            }
+            m.state = SessionState.ProactiveAlert { chat_id: chat_id.clone(), silence_ms: next }
+            .None
+        }
         _ => .None,
     }
 }
@@ -215,7 +224,7 @@ pub fn SessionMachine.on_task_result(mut m: SessionMachine, chat_id: str, summar
             .None
         }
         .Standby => {
-            m.state = SessionState.ProactiveAlert { chat_id: chat_id.clone() }
+            m.state = SessionState.ProactiveAlert { chat_id: chat_id.clone(), silence_ms: 0 }
             Action.ResumeLiveWithResult {
                 chat_id: chat_id.clone(),
                 resumption_handle: m.resumption_handle.clone(),

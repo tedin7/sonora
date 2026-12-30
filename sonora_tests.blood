@@ -11,8 +11,8 @@ test "state machine hibernates after 45s task wait and resumes with result" {
     // Server sends a session resumption token.
     m.on_resumption_handle("handle_abc_123")
 
-    // User asks the assistant to send a command to chat "ypsilon".
-    m.on_tool_call("call_1", "send_to_chat", "ypsilon")
+    // User asks the assistant to send a command to chat "alpha".
+    m.on_tool_call("call_1", "send_to_chat", "alpha")
     m.on_model_speaking()
     m.on_turn_complete()
     assert m.state is .AwaitingTask { .. }
@@ -25,17 +25,17 @@ test "state machine hibernates after 45s task wait and resumes with result" {
     // 20s more (total 50s > 45s): Live WS hibernates ($0), handle preserved.
     let a3 = m.on_tick(20_000)
     if a3 is .HibernateLive { chat_id, resumption_handle } {
-        assert chat_id == "ypsilon"
+        assert chat_id == "alpha"
         assert resumption_handle == "handle_abc_123"
     } else {
         assert false
     }
     assert m.state is .HibernatedWait { .. }
 
-    // 4 minutes later, chat "ypsilon" completes -> resumes session seamlessly!
-    let a4 = m.on_task_result("ypsilon", "Build verde e test 100% pass")
+    // 4 minutes later, chat "alpha" completes -> resumes session seamlessly!
+    let a4 = m.on_task_result("alpha", "Build verde e test 100% pass")
     if a4 is .ResumeLiveWithResult { chat_id, resumption_handle, summary } {
-        assert chat_id == "ypsilon"
+        assert chat_id == "alpha"
         assert resumption_handle == "handle_abc_123"
         assert summary.contains("Build verde")
     } else {
@@ -43,7 +43,7 @@ test "state machine hibernates after 45s task wait and resumes with result" {
     }
 }
 
-test "state machine sleeps after 45s idle silence with no pending task" {
+test "state machine sleeps after 45s idle silence and 15s proactive alert timeout" {
     let m: SessionMachine = SessionMachine.new(45_000)
     let _ = m.on_wake()
     m.on_setup_complete()
@@ -52,6 +52,20 @@ test "state machine sleeps after 45s idle silence with no pending task" {
     assert m.state is .Consolidating
     m.on_consolidated()
     assert m.state is .Standby
+
+    // ProactiveAlert times out after 15s silence and allows on_wake() without wedging!
+    let _ = m.on_task_result("alpha", "Build completed")
+    assert m.state is .ProactiveAlert { .. }
+    assert m.on_tick(10_000) is .None
+    assert m.on_tick(5_000) is .CloseLiveAndConsolidate
+    m.on_consolidated()
+
+    let _ = m.on_task_result("alpha", "Prompt waiting")
+    assert m.state is .ProactiveAlert { .. }
+    let w = m.on_wake()
+    assert w is .OpenLive { .. }
+    m.on_setup_complete()
+    assert m.state is .Listening { .. }
 }
 
 test "budget meter enforces $75 warn and $95 hard stop" {
@@ -68,7 +82,7 @@ test "budget meter enforces $75 warn and $95 hard stop" {
     assert s2 == .HardLimitReached
 }
 
-test "wire codec encodes setup with Orus, compression, resumption, and tools" {
+test "wire codec encodes setup and decodes multi-event frames safely" {
     let cfg: SetupConfig = SetupConfig {
         model: .Gemini4Live,
         voice: .Orus,
@@ -122,13 +136,19 @@ test "wire codec encodes setup with Orus, compression, resumption, and tools" {
     }
     assert audio_count == 2 && saw_transcript && saw_turn && saw_usage
 
-    // Decode parallel tool calls with isolated args_json
-    let tc_json: str = "{\"toolCall\":{\"functionCalls\":[{\"id\":\"c1\",\"name\":\"focus_chat\",\"args\":{\"chat\":\"ypsilon\"}},{\"id\":\"c2\",\"name\":\"send_to_chat\",\"args\":{\"chat\":\"ypsilon\",\"text\":\"ok\",\"confirmed\":true}}]}}"
+    // Nested "goAway" inside toolCall args must NOT trigger top-level GoAway; lone surrogate becomes U+FFFD!
+    let tc_json: str = "{\"toolCall\":{\"functionCalls\":[{\"id\":\"c1\",\"name\":\"focus_chat\",\"args\":{\"chat\":\"alpha\",\"goAway\":{\"timeLeft\":\"1s\"}}},{\"id\":\"c2\",\"name\":\"send_to_chat\",\"args\":{\"chat\":\"alpha\",\"text\":\"ok \\uD83D end\",\"confirmed\":true}}]}}"
     let tc_evs = decode_server_events(tc_json)
     assert tc_evs.len() == 2
     if tc_evs[0] is .ToolCall { id, name, args_json } {
         assert id == "c1" && name == "focus_chat"
-        assert extract_json_string(args_json, "chat") == "ypsilon"
+        assert extract_json_string(args_json, "chat") == "alpha"
+    } else {
+        assert false
+    }
+    if tc_evs[1] is .ToolCall { args_json, .. } {
+        let decoded_txt: str = extract_json_string(args_json, "text")
+        assert decoded_txt.contains("ok ") && decoded_txt.contains(" end")
     } else {
         assert false
     }

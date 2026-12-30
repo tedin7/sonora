@@ -228,23 +228,23 @@ pub fn decode_server_events(json_text: str) -> Vec<ServerEvent> {
         events.push(.SetupComplete)
     }
 
-    if extract_object_slice(json_text, "sessionResumptionUpdate") is .Some(sru) {
+    if extract_top_level_object_slice(json_text, "sessionResumptionUpdate") is .Some(sru) {
         let handle: str = extract_json_string(sru, "newHandle")
         let resumable: bool = sru.contains("\"resumable\":true") || sru.contains("\"resumable\": true")
         events.push(ServerEvent.SessionResumption { handle, resumable })
     }
 
-    if extract_object_slice(json_text, "goAway") is .Some(ga) {
+    if extract_top_level_object_slice(json_text, "goAway") is .Some(ga) {
         let left: str = extract_json_string(ga, "timeLeft")
         events.push(ServerEvent.GoAway { time_left: left })
     }
 
-    if extract_object_slice(json_text, "toolCallCancellation") is .Some(tcc) {
+    if extract_top_level_object_slice(json_text, "toolCallCancellation") is .Some(tcc) {
         let ids: Vec<str> = extract_string_array(tcc, "ids")
         events.push(ServerEvent.ToolCallCancellation { ids })
     }
 
-    if extract_object_slice(json_text, "toolCall") is .Some(tc) {
+    if extract_top_level_object_slice(json_text, "toolCall") is .Some(tc) {
         if extract_object_slice(tc, "functionCalls") is .Some(arr) {
             let objs: Vec<str> = split_array_objects(arr)
             for i in 0..objs.len() {
@@ -262,7 +262,7 @@ pub fn decode_server_events(json_text: str) -> Vec<ServerEvent> {
         }
     }
 
-    if extract_object_slice(json_text, "serverContent") is .Some(sc) {
+    if extract_top_level_object_slice(json_text, "serverContent") is .Some(sc) {
         if extract_object_slice(sc, "modelTurn") is .Some(mt) {
             if extract_object_slice(mt, "parts") is .Some(parts_arr) {
                 let parts: Vec<str> = split_array_objects(parts_arr)
@@ -295,7 +295,7 @@ pub fn decode_server_events(json_text: str) -> Vec<ServerEvent> {
         }
     }
 
-    if extract_object_slice(json_text, "usageMetadata") is .Some(um) {
+    if extract_top_level_object_slice(json_text, "usageMetadata") is .Some(um) {
         let p: u64 = extract_json_u64(um, "promptTokenCount")
         let r: u64 = extract_json_u64(um, "responseTokenCount")
         let c: u64 = extract_json_u64(um, "cachedContentTokenCount")
@@ -380,9 +380,8 @@ fn find_key_value_start(src: str, key: str, top_level_only: bool) -> Option<u64>
     .None
 }
 
-/// Extracts a balanced `{...}` or `[...]` JSON slice for `key`.
-pub fn extract_object_slice(src: str, key: str) -> Option<str> {
-    let .Some(val_start) = find_key_value_start(src, key, false) else { return .None }
+fn extract_slice_impl(src: str, key: str, top_level_only: bool) -> Option<str> {
+    let .Some(val_start) = find_key_value_start(src, key, top_level_only) else { return .None }
     if val_start >= src.len() { return .None }
     let open: u8 = src.byte(val_start)
     let close: u8 = if open == 123 { 125 } else if open == 91 { 93 } else { return .None }
@@ -417,7 +416,18 @@ pub fn extract_object_slice(src: str, key: str) -> Option<str> {
     .None
 }
 
-fn split_array_objects(arr_src: str) -> Vec<str> {
+/// Extracts a balanced `{...}` or `[...]` JSON slice for `key` at any nesting depth.
+pub fn extract_object_slice(src: str, key: str) -> Option<str> {
+    extract_slice_impl(src, key, false)
+}
+
+/// Extracts a balanced `{...}` or `[...]` JSON slice strictly at top-level object depth 1.
+pub fn extract_top_level_object_slice(src: str, key: str) -> Option<str> {
+    extract_slice_impl(src, key, true)
+}
+
+/// Splits a JSON array slice (`[{...},{...}]`) into individual balanced `{...}` object strings.
+pub fn split_array_objects(arr_src: str) -> Vec<str> {
     let out: Vec<str> = []
     let i: u64 = 0
     let in_str: bool = false
@@ -511,7 +521,12 @@ pub fn extract_json_string(src: str, key: str) -> str {
                             }
                         }
                     }
-                    push_utf8_codepoint(mut out, cp)
+                    // Lone unpaired UTF-16 surrogates are invalid UTF-8: replace with U+FFFD.
+                    if cp >= 0xD800 && cp <= 0xDFFF {
+                        push_utf8_codepoint(mut out, 0xFFFD)
+                    } else {
+                        push_utf8_codepoint(mut out, cp)
+                    }
                     i += 6
                     continue
                 }
