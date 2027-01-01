@@ -17,6 +17,15 @@
   <a href="https://github.com/tedin7/sonora/actions/workflows/ci.yml"><img src="https://github.com/tedin7/sonora/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
+<p align="center">
+  <a href="https://tedin7.github.io/sonora/">
+    <picture>
+      <source srcset="site/demo.webp" type="image/webp">
+      <img src="site/headline.png" width="800" alt="sonora live demo preview">
+    </picture>
+  </a>
+</p>
+
 Pure-Blood sans-I/O protocol core, explicit Hibernate/Resume session state machine, and exact integer micro-USD budget guardrail for the **Google Gemini Live API** (`models/gemini-4-live`, `models/gemini-3.8-live`, `models/gemini-live-1`, `models/gemini-live-duplex-1`).
 
 > **Independent project notice:** This is an independent project, not part of Blood (`anomalyco/blood`). Built and tested with AI assistance.
