@@ -1,0 +1,36 @@
+# sonora
+
+> Pure-Blood sans-I/O protocol core, explicit Hibernate/Resume session state machine, and exact integer micro-USD budget guardrail for the Google Gemini Live API.
+
+## Install
+
+- `blood pkg add github:tedin7/sonora --name sonora`
+- Repository: https://github.com/tedin7/sonora
+- Package name: `sonora`
+- Capabilities: caps: [] (zero host I/O, zero unsafe, zero FFI, no grants required)
+- Toolchain verified: Blood 0.0.28
+
+## What It Does
+
+- Zero-I/O (`caps: []`) `SessionMachine` with automatic hibernation after `idle_sleep_ms` while preserving `sessionResumption` handles at $0 idle cost.
+- Core `BidiGenerateContent` wire codec covering `setup` (voice, system instructions, `contextWindowCompression`, `sessionResumption`, function declarations), PCM 16 kHz `realtimeInput`, `clientContent`, and `toolResponse`.
+- Exact `u64` micro-USD `BudgetMeter` supporting both token-priced Live models (`gemini-4-live`, `gemini-3.8-live`) and per-second Duplex models (`gemini-live-1`, `gemini-live-duplex-1`).
+
+## Key API
+
+- `SessionMachine` — explicit state machine managing live, tool-execution, and hibernated waiting states.
+- `BudgetMeter` — exact `u64` micro-USD metering with warning and hard-stop thresholds.
+- `decode_server_frame` / `BidiGenerateContent` encoders — `setup`, `realtimeInput`, `clientContent`, `toolResponse`.
+
+## Verification
+
+- `blood check --all-errors`, `blood lint`, `BLOOD_NO_VERDICT_CACHE=1 blood test`
+
+## Docs & Onboarding
+
+- [README](README.md): Overview, examples, and limits
+- [JOIN.md](JOIN.md): One-line coding-agent prompt and contributor quickstart
+- [docs/ROADMAP.md](docs/ROADMAP.md): Current capabilities and planned expansion
+- [CONTRIBUTING.md](CONTRIBUTING.md): Project layout, local checks, and PR checklist
+- [Issues](https://github.com/tedin7/sonora/issues): Scoped `good first issue` and `help wanted` tasks
+- [Discussions](https://github.com/tedin7/sonora/discussions): Design ideas and questions
