@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sonora — Pure-Blood Gemini Live Sans-I/O Core &amp; Budget Guardrail</title>
+<meta name="description" content="Pure-Blood sans-I/O protocol core, explicit Hibernate/Resume session state machine, and exact integer micro-USD budget guardrail for Google Gemini Live API. caps: [].">
+<link rel="canonical" href="https://tedin7.github.io/sonora/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="sonora — Pure-Blood Gemini Live Duplex Voice Core">
+<meta property="og:description" content="10-state Hibernate/Resume FSM ($0 idle cost), BidiGenerateContent codec, exact u64 micro-USD BudgetMeter. Zero I/O, caps: [].">
+<meta property="og:url" content="https://tedin7.github.io/sonora/">
+<meta property="og:image" content="https://tedin7.github.io/sonora/site/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="sonora — Gemini Live Protocol Core in Pure Blood">
+<meta name="twitter:description" content="Hibernate/Resume voice sessions at $0 idle wait with exact micro-USD budget guardrails.">
+<meta name="twitter:image" content="https://tedin7.github.io/sonora/site/share.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314101c'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23a78bfa' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23fb7185'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #14101c;
+    --surface: #1e172a;
+    --surface-2: #281f38;
+    --border: #3d3054;
+    --ink: #f3eef9;
+    --muted: #b0a2c4;
+    --violet: #a78bfa;
+    --rose: #fb7185;
+    --mint: #34d399;
+    --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, "DejaVu Sans Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  header {
+    background: rgba(20, 16, 28, 0.94); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
+  }
+  .hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; flex-wrap: wrap; padding: 8px 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font: 800 19px/1 var(--sans); color: var(--ink); text-decoration: none; }
+  .on-air {
+    font: 700 11px/1 var(--mono); color: #fff5f6; background: #6b1d33; border: 1px solid var(--rose);
+    padding: 5px 9px; border-radius: 999px; letter-spacing: 0.06em;
+  }
+  nav { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 6px 2px; }
+  nav a:hover { color: var(--violet); }
+
+  /* Reversed Hero: Video console LEFT, pitch + install RIGHT */
+  .hero {
+    padding: 40px 0 32px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: 28px;
+    align-items: center;
+  }
+  .console-shell {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px;
+  }
+  .console-shell video { width: 100%; display: block; border-radius: 10px; background: #0d0a12; }
+  .console-foot {
+    display: flex; justify-content: space-between; align-items: center; padding: 10px 6px 2px;
+    font: 12px/1 var(--mono); color: var(--muted);
+  }
+  .kicker { font: 700 12px/1 var(--mono); color: var(--rose); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+  h1 { font-size: clamp(38px, 5.5vw, 56px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 14px; }
+  .pitch { color: var(--muted); margin: 0 0 20px; font-size: 16px; }
+  .cmd {
+    display: flex; background: var(--surface); border: 1px solid var(--violet); border-radius: 10px; overflow: hidden; margin-bottom: 14px;
+  }
+  .cmd code { flex: 1; padding: 13px 14px; font: 13px/1.4 var(--mono); overflow-x: auto; white-space: nowrap; color: var(--ink); }
+  .btn {
+    border: 0; background: var(--violet); color: #160f24; font: 700 13px/1 var(--mono); padding: 12px 16px; min-height: 44px; cursor: pointer;
+  }
+  .btn:hover { background: var(--rose); color: #1a0910; }
+  .btn-ghost { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; }
+  .btn-ghost:hover { border-color: var(--rose); color: var(--rose); }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; font: 12px/1 var(--mono); }
+  .b { background: var(--surface); border: 1px solid var(--border); padding: 7px 10px; border-radius: 6px; color: var(--muted); }
+
+  section { padding: 34px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: clamp(24px, 3vw, 31px); margin: 0 0 8px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 20px; max-width: 66ch; }
+
+  /* Budget Estimator */
+  .est-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px;
+  }
+  .slider-row { margin-bottom: 16px; }
+  .slider-row label { display: flex; justify-content: space-between; font: 13px/1.2 var(--mono); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .slider-row input[type="range"] { width: 100%; accent-color: var(--rose); min-height: 28px; }
+  .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .mode-tab {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
+    font: 700 12px/1 var(--mono); padding: 10px 14px; min-height: 40px; border-radius: 8px; cursor: pointer;
+  }
+  .mode-tab[aria-pressed="true"] { background: var(--rose); border-color: var(--rose); color: #1b0910; }
+  .meter-card { display: grid; gap: 14px; align-content: start; }
+  .big-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .stat .k { font: 12px/1 var(--mono); color: var(--muted); margin-bottom: 6px; }
+  .stat .v { font: 700 24px/1.15 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+  .stat.save .v { color: var(--mint); }
+  .gauge-track {
+    position: relative; height: 18px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden;
+  }
+  .gauge-fill { height: 100%; background: linear-gradient(90deg, var(--violet), var(--rose)); transition: width 0.25s ease; }
+  .gauge-labels { display: flex; justify-content: space-between; font: 11px/1.2 var(--mono); color: var(--muted); margin-top: 6px; }
+  .status-pill { font: 700 12px/1 var(--mono); padding: 9px 12px; border-radius: 8px; text-align: center; }
+  .st-ok { background: #132a22; color: var(--mint); border: 1px solid #1f5c46; }
+  .st-warn { background: #2d230c; color: var(--amber); border: 1px solid #6b5012; }
+  .st-hard { background: #3c1421; color: var(--rose); border: 1px solid var(--rose); }
+
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 13px 16px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { font: 700 12px/1 var(--mono); text-transform: uppercase; color: var(--violet); background: var(--surface-2); }
+  td code { font: 13px/1.45 var(--mono); color: #ddd6fe; }
+
+  .issues { display: grid; gap: 10px; }
+  .issue {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .issue a { font-weight: 700; color: var(--ink); text-decoration: none; }
+  .issue a:hover { color: var(--rose); }
+  .tag { font: 11px/1 var(--mono); background: #2b1f40; color: var(--violet); border: 1px solid #523b7a; padding: 4px 8px; border-radius: 999px; margin-right: 6px; }
+
+  footer { border-top: 1px solid var(--border); padding: 26px 0 42px; font-size: 14px; color: var(--muted); }
+  footer a { color: var(--ink); }
+  @media (max-width: 860px) { .hero, .est-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { .big-pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hdr">
+    <a class="brand" href="#top">sonora <span class="on-air">LIVE CORE</span></a>
+    <nav aria-label="Primary">
+      <a href="#budget">Budget</a>
+      <a href="#api">API</a>
+      <a href="#skills">Skill</a>
+      <a href="#issues">Issues</a>
+      <a href="https://github.com/tedin7/sonora">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="hero" style="border-top:0;">
+    <div class="console-shell">
+      <video id="demo-video" src="site/demo.mp4" autoplay loop muted playsinline poster="site/share.png" aria-label="Animated Gemini Live duplex wire frames with Active, Hibernating, Resumed state machine and budget meter"></video>
+      <div class="console-foot">
+        <span>Active ⇄ Hibernating ($0/s) ⇄ Resumed</span>
+        <button class="btn btn-ghost" type="button" id="video-toggle" aria-pressed="false" style="min-height:36px;padding:7px 14px;">Pause</button>
+      </div>
+    </div>
+    <div>
+      <div class="kicker">Broadcast Console · Pure Blood 0.0.28</div>
+      <h1>Voice sessions that hibernate at $0.</h1>
+      <p class="pitch">Pure-Blood sans-I/O protocol core, explicit 10-state Hibernate/Resume session machine, and exact integer micro-USD budget guardrail for the <strong>Google Gemini Live API</strong>.</p>
+      <div class="cmd">
+        <code id="install-cmd">blood pkg add github:tedin7/sonora --name sonora</code>
+        <button class="btn" type="button" data-copy="install-cmd">Copy</button>
+      </div>
+      <div class="badge-row">
+        <span class="b">caps: []</span>
+        <span class="b">0 unsafe · 0 FFI</span>
+        <span class="b">BidiGenerateContent</span>
+        <span class="b">MIT</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="budget">
+    <h2>Session Hibernate / Resume Budget Estimator</h2>
+    <p class="sub">Uses exact rates from <code>budget.blood</code>: Duplex <code>$0.09/min</code> (<code>1,500 micro-USD/s</code>, min 15s) vs token-based Live (<code>$3/1M</code> in, <code>$12/1M</code> out). Compare keeping the WS open during idle waits versus hibernating after <code>idle_sleep_ms = 45s</code>.</p>
+    <div class="est-grid">
+      <div>
+        <div class="mode-tabs" role="group" aria-label="Billing mode">
+          <button class="mode-tab" type="button" data-mode="duplex" aria-pressed="true">Duplex ($0.09/min)</button>
+          <button class="mode-tab" type="button" data-mode="tokens" aria-pressed="false">Token Live ($3/$12 per 1M)</button>
+        </div>
+        <div class="slider-row">
+          <label for="sl-sess"><span>Sessions / month</span><span id="v-sess">60</span></label>
+          <input id="sl-sess" type="range" min="10" max="300" step="5" value="60">
+        </div>
+        <div class="slider-row">
+          <label for="sl-active"><span>Active talk / session (min)</span><span id="v-active">4</span></label>
+          <input id="sl-active" type="range" min="1" max="20" step="1" value="4">
+        </div>
+        <div class="slider-row">
+          <label for="sl-wait"><span>External tool wait / session (min)</span><span id="v-wait">6</span></label>
+          <input id="sl-wait" type="range" min="0" max="20" step="1" value="6">
+        </div>
+      </div>
+      <div class="meter-card">
+        <div class="big-pair">
+          <div class="stat"><div class="k">Always-on cost / mo</div><div class="v" id="b-always">$54.00</div></div>
+          <div class="stat save"><div class="k">With Hibernate / mo</div><div class="v" id="b-hib">$24.30</div></div>
+        </div>
+        <div class="stat" style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="k" style="margin:0;">Saved by hibernation (after 45s warm)</span>
+          <strong id="b-saved" style="font:700 20px/1 var(--mono);color:var(--mint);font-variant-numeric:tabular-nums;">$29.70</strong>
+        </div>
+        <div>
+          <div class="gauge-track"><div class="gauge-fill" id="b-gauge" style="width:25%;"></div></div>
+          <div class="gauge-labels"><span>$0</span><span>$75 WarnReached</span><span>$95 HardLimit</span><span>$100</span></div>
+        </div>
+        <div id="b-status" class="status-pill st-ok">BudgetStatus.Ok — under $75 warning guardrail</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="api">
+    <h2>You need &nbsp;|&nbsp; You write</h2>
+    <p class="sub">Zero network I/O inside <code>sonora</code>; transport adapters (<code>pkg/http</code> + <code>pkg/tls/awslc</code>) stay cleanly at the host boundary.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>You need</th><th>You write</th></tr></thead>
+        <tbody>
+          <tr><td>Create state machine (45s idle sleep)</td><td><code>let sm = sonora.SessionMachine.new(45_000)</code></td></tr>
+          <tr><td>Encode Bidi setup with resumption</td><td><code>let json = sonora.encode_setup(cfg)</code></td></tr>
+          <tr><td>Advance clock and check hibernate action</td><td><code>let act = sm.on_tick(delta_ms)</code></td></tr>
+          <tr><td>Meter duplex audio in exact micro-USD</td><td><code>let st = meter.record_duplex_session(seconds)</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="skills">
+    <h2>Agent Skill</h2>
+    <p class="sub">Give your agent the <code>sonora</code> state machine invariants, wire codec helpers, and micro-USD budget rules.</p>
+    <div class="cmd" style="max-width:520px;">
+      <code id="skill-cmd">npx skills add tedin7/sonora</code>
+      <button class="btn" type="button" data-copy="skill-cmd">Copy</button>
+    </div>
+    <p style="font-size:14px;color:var(--muted);">Docs: <a href="skills/sonora/SKILL.md" style="color:var(--violet);">skills/sonora/SKILL.md</a> · <a href="llms.txt" style="color:var(--ink);">llms.txt</a> · <a href="docs/ROADMAP.md" style="color:var(--ink);">docs/ROADMAP.md</a></p>
+  </section>
+
+  <section id="issues">
+    <h2>Send your agent</h2>
+    <p class="sub">Live open issues from <code>tedin7/sonora</code>. Click to copy a scoped PR prompt.</p>
+    <div id="issues-list" class="issues"></div>
+  </section>
+</main>
+
+<footer class="wrap">
+  Independent project, MIT License · <a href="https://github.com/tedin7/sonora">github.com/tedin7/sonora</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a>
+</footer>
+
+<script>
+(function () {
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      if (!el) return;
+      var orig = btn.textContent;
+      navigator.clipboard && navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+        btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = orig; }, 1400);
+      });
+    });
+  });
+
+  var video = document.getElementById('demo-video');
+  var toggle = document.getElementById('video-toggle');
+  function sync() { toggle.textContent = video.paused ? 'Play' : 'Pause'; toggle.setAttribute('aria-pressed', video.paused ? 'true' : 'false'); }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { video.pause(); sync(); }
+  toggle.addEventListener('click', function () { if (video.paused) video.play(); else video.pause(); sync(); });
+
+  var mode = 'duplex';
+  function calc() {
+    var n = parseInt(document.getElementById('sl-sess').value, 10);
+    var act = parseInt(document.getElementById('sl-active').value, 10);
+    var wait = parseInt(document.getElementById('sl-wait').value, 10);
+    document.getElementById('v-sess').textContent = n;
+    document.getElementById('v-active').textContent = act;
+    document.getElementById('v-wait').textContent = wait;
+
+    var hibWaitSec = Math.min(wait * 60, 45);
+    var alwaysUsd, hibUsd;
+    if (mode === 'duplex') {
+      // budget.blood: 1,500 micro-USD / sec, min 15s
+      alwaysUsd = n * Math.max(15, (act + wait) * 60) * 0.0015;
+      hibUsd = n * Math.max(15, act * 60 + hibWaitSec) * 0.0015;
+    } else {
+      // Approx 25 audio tokens/sec (~1,500 tok/min), 50/50 in/out ($3/$12 per 1M -> avg $7.50/1M)
+      var perMin = 1500 * (3 + 12) / 2 / 1e6;
+      alwaysUsd = n * (act + wait) * perMin;
+      hibUsd = n * (act + hibWaitSec / 60) * perMin;
+    }
+    var saved = Math.max(0, alwaysUsd - hibUsd);
+    document.getElementById('b-always').textContent = '$' + alwaysUsd.toFixed(2);
+    document.getElementById('b-hib').textContent = '$' + hibUsd.toFixed(2);
+    document.getElementById('b-saved').textContent = '$' + saved.toFixed(2);
+    document.getElementById('b-gauge').style.width = Math.min(100, hibUsd).toFixed(1) + '%';
+    var st = document.getElementById('b-status');
+    if (hibUsd >= 95) {
+      st.className = 'status-pill st-hard';
+      st.textContent = 'BudgetStatus.HardLimitReached — >= $95.00 hard stop';
+    } else if (hibUsd >= 75) {
+      st.className = 'status-pill st-warn';
+      st.textContent = 'BudgetStatus.WarnReached — >= $75.00 warning';
+    } else {
+      st.className = 'status-pill st-ok';
+      st.textContent = 'BudgetStatus.Ok — under $75 warning guardrail';
+    }
+  }
+  document.querySelectorAll('.mode-tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      mode = t.getAttribute('data-mode');
+      document.querySelectorAll('.mode-tab').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+      t.setAttribute('aria-pressed', 'true');
+      calc();
+    });
+  });
+  ['sl-sess', 'sl-active', 'sl-wait'].forEach(function (id) { document.getElementById(id).addEventListener('input', calc); });
+  calc();
+
+  var FALLBACK = [
+    { number: 3, title: 'Add Live Interactions API framing design doc and codec stub for gemini-live-1 / gemini-live-duplex-1', labels: [{ name: 'help wanted' }] },
+    { number: 2, title: 'Add golden fixture tests for >15 min contextWindowCompression and hibernate/resume cycles', labels: [{ name: 'good first issue' }] },
+    { number: 1, title: 'Decode remaining BidiGenerateContent server events (goAway, usageMetadata, toolCallCancellation)', labels: [{ name: 'good first issue' }] }
+  ];
+  function renderIssues(items) {
+    var host = document.getElementById('issues-list'); host.innerHTML = '';
+    items.filter(function (i) { return !i.pull_request; }).slice(0, 8).forEach(function (it) {
+      var row = document.createElement('div'); row.className = 'issue';
+      var prompt = 'Clone https://github.com/tedin7/sonora, read AGENTS.md and JOIN.md, implement issue #' + it.number + ' ("' + it.title + '"), keep caps: [] and zero unsafe/FFI, run blood check --all-errors && blood lint && BLOOD_NO_VERDICT_CACHE=1 blood test, and open a PR.';
+      var left = document.createElement('div');
+      var a = document.createElement('a'); a.href = 'https://github.com/tedin7/sonora/issues/' + it.number;
+      a.textContent = '#' + it.number + ' — ' + it.title;
+      left.appendChild(a);
+      var m = document.createElement('div'); m.style.marginTop = '5px';
+      (it.labels || []).forEach(function (l) {
+        var sp = document.createElement('span'); sp.className = 'tag'; sp.textContent = l.name; m.appendChild(sp);
+      });
+      left.appendChild(m);
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn btn-ghost';
+      btn.textContent = 'Copy agent prompt';
+      btn.addEventListener('click', function () {
+        navigator.clipboard && navigator.clipboard.writeText(prompt).then(function () {
+          btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy agent prompt'; }, 1400);
+        });
+      });
+      row.appendChild(left); row.appendChild(btn); host.appendChild(row);
+    });
+  }
+  fetch('https://api.github.com/repos/tedin7/sonora/issues?state=open&per_page=10')
+    .then(function (r) { if (!r.ok) throw new Error('HTTP'); return r.json(); })
+    .then(function (d) { renderIssues(Array.isArray(d) && d.length ? d : FALLBACK); })
+    .catch(function () { renderIssues(FALLBACK); });
+})();
+</script>
+</body>
+</html>
